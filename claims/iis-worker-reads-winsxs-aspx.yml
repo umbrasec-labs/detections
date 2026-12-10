@@ -1,0 +1,65 @@
+schema: umbrasec.claims/v1
+rule: rules/windows/iis-worker-reads-winsxs-aspx.yml
+rule_id: 94d799d0-dc76-46dc-81ab-ea40a198a34c
+rule_sha256: 5ca01c129b142dbd06c817c3f80c49b1cf2da0eb80b342c591207615f6089d1f
+engine: sigma
+writeup: research/nemesiis-iis-aspnet-rce.html
+reviewed: 2026-12-10
+# Every event is one Security event 4663 reduced to ProcessName and ObjectName,
+# the field names Microsoft documents for the event. The WinSxS folder names are
+# placeholders, not the real component folder.
+event_defaults:
+  _synthetic: true
+  EventID: 4663
+  ProcessName: 'C:\Windows\System32\inetsrv\w3wp.exe'
+fp_dispositions: []
+claims:
+  - id: catches/w3wp-opens-winsxs-aspx
+    kind: catches
+    quote: {source: rule, text: "The IIS worker process (w3wp.exe) opened an .aspx file inside the Windows component store (C:\\Windows\\WinSxS)."}
+    expect: match
+    events:
+      - {ObjectName: 'C:\Windows\WinSxS\example_component\default.aspx'}
+      - {_note: "upper case; contains and endswith are case-insensitive", ObjectName: 'C:\WINDOWS\WINSXS\EXAMPLE_COMPONENT\DEFAULT.ASPX'}
+  - id: catches/public-chain-target
+    kind: catches
+    quote: {source: rule, text: "The public NemesIIS (CVE-2026-142748) chain climbs out of the web root to a page under WinSxS that has no language directive"}
+    expect: match
+    events:
+      - {_note: "any .aspx name under WinSxS matches, not only default.aspx", ObjectName: 'C:\Windows\WinSxS\example_component\other.aspx'}
+  - id: false-positive/own-poc-test
+    kind: false-positive
+    quote: {source: rule, text: "Your own test of a public proof of concept against a lab server"}
+    expect: match
+    events:
+      - {ObjectName: 'C:\Windows\WinSxS\example_component\default.aspx'}
+  - id: blind-spot/vb-page-outside-winsxs
+    kind: blind-spot
+    quote: {source: rule, text: "a variant that compiles a VB page outside WinSxS does not touch these files."}
+    expect: no-match
+    events:
+      - {_note: "a VB page in the site's own folder", ObjectName: 'C:\inetpub\wwwroot\legacy\report.aspx'}
+  - id: blind-spot/hard-link-path
+    kind: blind-spot
+    quote: {source: rule, text: "A file reached through a hard link outside WinSxS may be logged under that other path."}
+    expect: no-match
+    events:
+      - {_note: "the same file opened by a path under the Framework folder; the folder name is a placeholder", ObjectName: 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\example\default.aspx'}
+  - id: near-miss/servicing-reads-winsxs
+    kind: near-miss
+    rationale: "Windows servicing reads the component store; only the IIS worker counts"
+    expect: no-match
+    events:
+      - {ProcessName: 'C:\Windows\WinSxS\example_servicing\TiWorker.exe', ObjectName: 'C:\Windows\WinSxS\example_component\default.aspx'}
+  - id: near-miss/w3wp-loads-winsxs-dll
+    kind: near-miss
+    rationale: "The worker loading a framework assembly from WinSxS is normal; only .aspx counts"
+    expect: no-match
+    events:
+      - {ObjectName: 'C:\Windows\WinSxS\example_component\System.Web.dll'}
+  - id: near-miss/other-event
+    kind: near-miss
+    rationale: "The handle request (4656) for the same file is not the access event"
+    expect: no-match
+    events:
+      - {EventID: 4656, ObjectName: 'C:\Windows\WinSxS\example_component\default.aspx'}

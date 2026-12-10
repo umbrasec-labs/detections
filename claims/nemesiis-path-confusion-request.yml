@@ -1,0 +1,140 @@
+schema: umbrasec.claims/v1
+rule: rules/web/nemesiis-path-confusion-request.yml
+rule_id: c7376ecf-4a01-485f-95a4-c8b35153b28e
+rule_sha256: fcdfeec8170934c824e1e2e09c8a948e52d3fbe655741c318d978c7aa42405a0
+engine: sigma
+writeup: research/nemesiis-iis-aspnet-rce.html
+reviewed: 2026-12-10
+# Every event is one IIS W3C log line reduced to the fields the rule reads. Each
+# cs-uri-stem carries only the token under test, never a working request: no
+# padding, no injected code and no real WinSxS folder name. How IIS writes a
+# non-ASCII character, a space or a cookieless segment into cs-uri-stem follows
+# Field Effect's notes (Unicode as ?, spaces as +, cookieless segments dropped)
+# and is not seen in a real log here.
+event_defaults:
+  _synthetic: true
+  cs-method: GET
+fp_dispositions: []
+claims:
+  - id: catches/dots-climb-to-winsxs
+    kind: catches
+    quote: {source: rule, text: "three-dot /.../ path segments, which legacy path handling treats as a parent folder, climbing to a page in the Windows component store (WinSxS)"}
+    expect: match
+    events:
+      - {_note: "two three-dot segments, then a WinSxS folder; the folder name is a placeholder", cs-uri-stem: '/.../.../Windows/WinSxS/example_component/default.aspx/', sc-status: "200"}
+      - {_note: "lower case; contains is case-insensitive", cs-uri-stem: '/.../.../windows/winsxs/example_component/default.aspx/', sc-status: "200"}
+  - id: catches/dots-to-aspnet-webadmin
+    kind: catches
+    quote: {source: rule, text: "or the aspnet_webadmin folder"}
+    expect: match
+    events:
+      - {_note: "three-dot segments, then a folder named for the web admin tool; the rest of the name is a placeholder", cs-uri-stem: '/.../.../example_aspnet_webadmin_folder/default.aspx/', sc-status: "404"}
+  - id: catches/no-cookieless-segment-needed
+    kind: catches
+    quote: {source: rule, text: "The cookieless (X(...)) segment is not used: IIS can drop it from the logged path."}
+    expect: match
+    events:
+      - {_note: "the log line as IIS may write it, with the cookieless segment gone", cs-uri-stem: '/.../.../Windows/WinSxS/example_component/default.aspx/', sc-status: "500"}
+  - id: catches/quote-closes-externalsource
+    kind: catches
+    quote: {source: rule, text: "a curly or fullwidth quote followed by ,1) that closes the generated #ExternalSource line"}
+    expect: match
+    events:
+      - {_note: "right double quote U+201D", cs-uri-stem: '/:”,1)/x.aspx', sc-status: "200"}
+      - {_note: "left double quote U+201C", cs-uri-stem: '/:“,1)/x.aspx', sc-status: "200"}
+      - {_note: "fullwidth quote U+FF02", cs-uri-stem: '/:＂,1)/x.aspx', sc-status: "200"}
+  - id: catches/percent-encoded-quote
+    kind: catches
+    quote: {source: rule, text: "in raw, percent-encoded or IIS-substituted form"}
+    expect: match
+    events:
+      - {_note: "a proxy that logs the raw URI: the quote percent-encoded, comma and bracket plain", cs-uri-stem: '/:%E2%80%9D,1)/x.aspx', sc-status: "200"}
+      - {_note: "everything percent-encoded, lower-case hex", cs-uri-stem: '/:%e2%80%9d%2c1%29/x.aspx', sc-status: "200"}
+      - {_note: "fullwidth quote percent-encoded", cs-uri-stem: '/:%EF%BC%82%2C1%29/x.aspx', sc-status: "200"}
+  - id: catches/iis-substituted-forms
+    kind: catches
+    quote: {source: rule, text: "IIS can log Unicode characters as ? and spaces as +, so ?,1) and Shared+Sub+New are listed too."}
+    expect: match
+    events:
+      - {_note: "the quote written as ?", cs-uri-stem: '/:?,1)/x.aspx', sc-status: "200"}
+      - {_note: "the spaces written as +", cs-uri-stem: '/Shared+Sub+New/x.aspx', sc-status: "200"}
+  - id: catches/shared-sub-new
+    kind: catches
+    quote: {source: rule, text: "the Shared Sub New constructor that holds the payload"}
+    expect: match
+    events:
+      - {_note: "the three words only, raw", cs-uri-stem: '/Shared Sub New/x.aspx', sc-status: "200"}
+      - {_note: "percent-encoded spaces", cs-uri-stem: '/Shared%20Sub%20New/x.aspx', sc-status: "200"}
+  - id: catches/any-status-code
+    kind: catches
+    quote: {source: rule, text: "the status code does not show whether the code ran"}
+    expect: match
+    events:
+      - {_note: "404: a wrong folder guess or a site without legacy path handling", cs-uri-stem: '/.../.../Windows/WinSxS/example_component/default.aspx/', sc-status: "404"}
+      - {_note: "500: the page compiled and then failed", cs-uri-stem: '/.../.../Windows/WinSxS/example_component/default.aspx/', sc-status: "500"}
+  - id: false-positive/scanner
+    kind: false-positive
+    quote: {source: rule, text: "Attack-surface and vulnerability scanners sending the public request after disclosure"}
+    expect: match
+    events:
+      - {_note: "a scanner's copy carries the same climb as an attack", cs-uri-stem: '/.../.../Windows/WinSxS/example_component/default.aspx/', sc-status: "404"}
+  - id: false-positive/patched-host
+    kind: false-positive
+    quote: {source: rule, text: "Exploit attempts against hosts that are already patched, which IIS answers with 400"}
+    expect: match
+    events:
+      - {_note: "the same request answered 400 by a patched server", cs-uri-stem: '/.../.../Windows/WinSxS/example_component/default.aspx/', sc-status: "400"}
+  - id: false-positive/own-poc-test
+    kind: false-positive
+    quote: {source: rule, text: "Your own test of a public proof of concept against a lab server"}
+    expect: match
+    events:
+      - {_note: "a lab test leaves the same tokens", cs-uri-stem: '/:”,1)/x.aspx', sc-status: "200"}
+  - id: blind-spot/in-web-root-variant
+    kind: blind-spot
+    quote: {source: rule, text: "a variant that targets a VB page inside the web root needs no /.../ climb, so only its injected tokens can match, and a variant that encodes those another way is not covered."}
+    expect: no-match
+    events:
+      - {_note: "a long path to a VB page in the site itself, with none of the listed tokens; the other encoding is not modelled", cs-uri-stem: '/app/report.aspx/ssssssssssssssssssssssss', sc-status: "200"}
+  - id: blind-spot/writeup-no-listed-tokens
+    kind: blind-spot
+    quote: {source: writeup, text: "A request with none of the listed tokens passes rule 1"}
+    expect: no-match
+    events:
+      - {_note: "a request to a page in the web root carrying none of the climb, quote or constructor tokens; no other encoding is modelled", cs-uri-stem: '/app/report.aspx/ssssssssssssssssssssssss', sc-status: "500"}
+  - id: blind-spot/pipeline-keeps-part-of-uri
+    kind: blind-spot
+    quote: {source: rule, text: "Log pipelines that decode or rewrite the URI differently from IIS, or keep only part of a long URI, may show none of these strings."}
+    expect: no-match
+    events:
+      - {_note: "a pipeline that kept only the first part of a long URI", cs-uri-stem: '/ssssssssssssssssssssssss', sc-status: "200"}
+  - id: near-miss/dots-without-target
+    kind: near-miss
+    rationale: "A three-dot segment alone is not enough; the climb has to reach WinSxS or aspnet_webadmin"
+    expect: no-match
+    events:
+      - {cs-uri-stem: '/files/.../readme.txt', sc-status: "404"}
+  - id: near-miss/winsxs-without-dots
+    kind: near-miss
+    rationale: "A page that only names WinSxS, such as documentation, without a three-dot climb"
+    expect: no-match
+    events:
+      - {cs-uri-stem: '/docs/WinSxS/cleanup.html', sc-status: "200"}
+  - id: near-miss/curly-quotes-in-a-slug
+    kind: near-miss
+    rationale: "Curly quotes in an ordinary page name, with no ,1) after them"
+    expect: no-match
+    events:
+      - {cs-uri-stem: '/blog/the-“quoted”-title', sc-status: "200"}
+  - id: near-miss/cookieless-session-url
+    kind: near-miss
+    rationale: "A normal cookieless session URL; the rule does not key on the (S(...)) segment"
+    expect: no-match
+    events:
+      - {cs-uri-stem: '/(S(abc123def456))/default.aspx', sc-status: "200"}
+  - id: near-miss/any-character-before-comma-one
+    kind: near-miss
+    rationale: "The ? in the rule is escaped, so only a literal ? before ,1) matches, not any character"
+    expect: no-match
+    events:
+      - {cs-uri-stem: '/report/page,1)', sc-status: "200"}

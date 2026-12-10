@@ -1,0 +1,79 @@
+schema: umbrasec.claims/v1
+rule: queries/kql/iis-worker-vb-compile-first-seen.kql
+rule_id: null
+rule_sha256: 432b3c07b1909db486a61994cd7a5f2b226901d55b9b6690834549ece8024522
+engine: kusto
+writeup: research/nemesiis-iis-aspnet-rce.html
+reviewed: 2026-12-10
+# Not executed: there is no Kusto engine in CI yet. Every event is one row of
+# DeviceProcessEvents with the column names Microsoft documents. The query is read
+# as if run at 2026-12-10T00:00:00Z with its defaults, HuntWindow = 1d and
+# Baseline = 29d, so the hunt window is 2026-12-09 and the baseline the 29 days
+# before it. The w3wp.exe command line with -ap is IIS's documented form; the app
+# pool names are made up.
+# The query passed Kusto.Language 12.4.1 (Microsoft's parser) with 0 diagnostics against
+# the 68 DeviceProcessEvents columns on Microsoft Learn; a misspelt copy gave 1 error.
+event_defaults:
+  _synthetic: true
+  InitiatingProcessFileName: w3wp.exe
+  InitiatingProcessCommandLine: 'c:\windows\system32\inetsrv\w3wp.exe -ap "DefaultAppPool" -v "v4.0"'
+claims:
+  - id: catches/first-vb-compile
+    kind: catches
+    quote: {source: rule, text: "w3wp.exe started the VB.NET compiler on a device where it had not in the baseline"}
+    expect: match
+    table: DeviceProcessEvents
+    events:
+      - {_note: "the two compiles of one exploit request on a C# server", Timestamp: "2026-12-09T07:20:00Z", DeviceId: d1, DeviceName: web01, FileName: vbc.exe}
+      - {Timestamp: "2026-12-09T07:20:01Z", DeviceId: d1, DeviceName: web01, FileName: vbc.exe}
+  - id: catches/in-process-payload
+    kind: catches
+    quote: {source: rule, text: "That happens even when the payload stays inside the worker and starts nothing else"}
+    expect: match
+    table: DeviceProcessEvents
+    events:
+      - {_note: "compiles only; no shell follows", Timestamp: "2026-12-09T09:00:00Z", DeviceId: d2, DeviceName: web02, FileName: vbc.exe}
+  - id: catches/compile-with-worker-shells
+    kind: catches
+    quote: {source: rule, text: "the shells and recon tools that any IIS worker on the device started in the window"}
+    expect: match
+    table: DeviceProcessEvents
+    events:
+      - {Timestamp: "2026-12-09T10:00:00Z", DeviceId: d3, DeviceName: web03, FileName: vbc.exe}
+      - {_note: "a discovery command from the same worker a minute later; the command is a stand-in", Timestamp: "2026-12-09T10:01:00Z", DeviceId: d3, DeviceName: web03, FileName: whoami.exe, ProcessCommandLine: whoami}
+  - id: false-positive/vb-app-deployed
+    kind: false-positive
+    quote: {source: rule, text: "a VB.NET application deployed, updated or first browsed in the hunt window, on a server where none compiled in the baseline."}
+    expect: match
+    table: DeviceProcessEvents
+    events:
+      - {_note: "a new VB.NET site's pages compile on first use", Timestamp: "2026-12-09T02:00:00Z", DeviceId: d4, DeviceName: web04, FileName: vbc.exe, InitiatingProcessCommandLine: 'c:\windows\system32\inetsrv\w3wp.exe -ap "NewVbSite" -v "v4.0"'}
+  - id: false-positive/onboarded-in-baseline
+    kind: false-positive
+    quote: {source: rule, text: "a device onboarded to Defender during the baseline, whose earlier compiles are not in the table."}
+    expect: match
+    table: DeviceProcessEvents
+    events:
+      - {_note: "the device's VB site compiled before onboarding; its next recycle is the first compile Defender sees", Timestamp: "2026-12-09T03:00:00Z", DeviceId: d5, DeviceName: web05, FileName: vbc.exe}
+  - id: blind-spot/server-with-vb-site
+    kind: blind-spot
+    quote: {source: rule, text: "a device that compiled VB.NET pages in the baseline is dropped"}
+    expect: no-match
+    table: DeviceProcessEvents
+    events:
+      - {_note: "the server's VB.NET site compiled two weeks earlier", Timestamp: "2026-11-25T08:00:00Z", DeviceId: d6, DeviceName: web06, FileName: vbc.exe}
+      - {_note: "the exploit's compile in the window", Timestamp: "2026-12-09T07:30:00Z", DeviceId: d6, DeviceName: web06, FileName: vbc.exe}
+  - id: near-miss/csharp-compile
+    kind: near-miss
+    rationale: "The query reads vbc.exe only; a C# page compiling (csc.exe) is ordinary"
+    expect: no-match
+    table: DeviceProcessEvents
+    events:
+      - {Timestamp: "2026-12-09T07:30:00Z", DeviceId: d7, DeviceName: web07, FileName: csc.exe}
+  - id: near-miss/vbc-outside-iis
+    kind: near-miss
+    rationale: "A build on a developer machine starts vbc.exe from MSBuild, not from w3wp.exe"
+    expect: no-match
+    table: DeviceProcessEvents
+    events:
+      - {Timestamp: "2026-12-09T07:30:00Z", DeviceId: d8, DeviceName: dev01, FileName: vbc.exe, InitiatingProcessFileName: MSBuild.exe, InitiatingProcessCommandLine: 'MSBuild.exe app.vbproj'}

@@ -1,0 +1,36 @@
+schema: umbrasec.claims-writeup/v1
+writeup: research/nemesiis-iis-aspnet-rce.html
+section: Honest limitations
+sentences:
+  - starts: "None of these rules has run against a real NemesIIS log"
+    disposition: not-reproduced
+    reason: "No real IIS log or compromised host was available; the claims use synthetic single-token events"
+  - starts: "The Claims Ledger proves the rule logic on synthetic events"
+    disposition: context
+    reason: "States what the ledger proves and where the IIS field shapes come from; the claims files say the same in their header comments"
+  - starts: "A request with none of the listed tokens passes rule 1"
+    disposition: tested
+    claims:
+      - nemesiis-path-confusion-request/blind-spot/writeup-no-listed-tokens
+  - starts: "A payload that stays inside w3wp.exe starts no process"
+    disposition: tested
+    claims:
+      - iis-worker-spawns-shell-or-recon/blind-spot/writeup-in-process-payload
+  - starts: "Rule 3 fires only where the audit subcategory and the audit entries are in place"
+    disposition: prerequisite
+    reason: "A telemetry prerequisite: without the audit entries Windows writes no 4663 event to match"
+  - starts: "The setup script has not been run on a Windows host here"
+    disposition: not-reproduced
+    reason: "No Windows host was available to run the audit setup script"
+  - starts: "The hunt drops any server that compiled VB.NET pages in the month before"
+    disposition: context
+    reason: "Shown by iis-worker-vb-compile-first-seen/blind-spot/server-with-vb-site, a KQL claim that is not executed (no Kusto engine in CI), so it cannot mark this sentence tested"
+  - starts: "The figures are vendor telemetry from 9 and 10 December"
+    disposition: context
+    reason: "A sourcing statement about vendor figures; nothing to execute"
+  - starts: "Sources disagree on some points"
+    disposition: context
+    reason: "A sourcing statement about affected versions and KB numbers; nothing to execute"
+  - starts: "Patching closes the bug but does not remove an attacker who is already in"
+    disposition: context
+    reason: "Response advice; nothing to execute"

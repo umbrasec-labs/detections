@@ -1,0 +1,125 @@
+schema: umbrasec.claims/v1
+rule: rules/windows/iis-worker-spawns-shell-or-recon.yml
+rule_id: 7175fc91-15b8-49df-9910-04888af1f9ad
+rule_sha256: e4505026f99e362f6ec117649af47f972eaf8c2d2c61fcd0ee21902b25e1be63
+engine: sigma
+writeup: research/nemesiis-iis-aspnet-rce.html
+reviewed: 2026-12-10
+# Every event is one process creation, reduced to ParentImage and Image (and a
+# CommandLine where a claim needs one). w3wp.exe in C:\Windows\System32\inetsrv is
+# its default location. Command lines are short stand-ins, not the published ones.
+event_defaults:
+  _synthetic: true
+  ParentImage: 'C:\Windows\System32\inetsrv\w3wp.exe'
+fp_dispositions: []
+claims:
+  - id: catches/shells
+    kind: catches
+    quote: {source: rule, text: "The IIS worker process (w3wp.exe) started a command shell, PowerShell or a discovery or download utility."}
+    expect: match
+    events:
+      - {Image: 'C:\Windows\System32\cmd.exe'}
+      - {Image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}
+      - {_note: "PowerShell 7", Image: 'C:\Program Files\PowerShell\7\pwsh.exe'}
+  - id: catches/field-effect-interpreter
+    kind: catches
+    quote: {source: rule, text: "every command that Field Effect detected came from w3wp.exe starting a command interpreter"}
+    expect: match
+    events:
+      - {_note: "a canary command; the text is a stand-in", Image: 'C:\Windows\System32\cmd.exe', CommandLine: 'cmd /c whoami'}
+  - id: catches/discovery-tools
+    kind: catches
+    quote: {source: rule, text: "Huntress and Field Effect list whoami, hostname, systeminfo, ipconfig, tasklist, netstat, net and route for discovery"}
+    expect: match
+    events:
+      - {_note: "Huntress saw whoami and hostname as direct children", Image: 'C:\Windows\System32\whoami.exe'}
+      - {Image: 'C:\Windows\System32\HOSTNAME.EXE'}
+      - {Image: 'C:\Windows\System32\systeminfo.exe'}
+      - {Image: 'C:\Windows\System32\ipconfig.exe'}
+      - {Image: 'C:\Windows\System32\tasklist.exe'}
+      - {Image: 'C:\Windows\System32\NETSTAT.EXE'}
+      - {Image: 'C:\Windows\System32\net.exe'}
+      - {_note: "net.exe hands some commands to net1.exe", Image: 'C:\Windows\System32\net1.exe'}
+      - {Image: 'C:\Windows\System32\ROUTE.EXE'}
+  - id: catches/download-tools
+    kind: catches
+    quote: {source: rule, text: "certutil and curl for downloads, with BITS as a fallback in Arctic Wolf's cases."}
+    expect: match
+    events:
+      - {Image: 'C:\Windows\System32\certutil.exe'}
+      - {Image: 'C:\Windows\System32\curl.exe'}
+      - {Image: 'C:\Windows\System32\bitsadmin.exe'}
+  - id: catches/any-web-shell
+    kind: catches
+    quote: {source: rule, text: "The same parent and child also mark any other web shell or IIS exploit, so a match does not name the CVE."}
+    expect: match
+    events:
+      - {_note: "an older .aspx web shell running a command looks the same", Image: 'C:\Windows\System32\cmd.exe', CommandLine: 'cmd /c dir'}
+  - id: excluded/aspnet-compiler
+    kind: excluded
+    quote: {source: rule, text: "The compiler that ASP.NET starts for every new page (vbc.exe, csc.exe, cvtres.exe) is not listed, because w3wp.exe starts it in normal use."}
+    expect: no-match
+    events:
+      - {Image: 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\vbc.exe'}
+      - {Image: 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'}
+      - {Image: 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\cvtres.exe'}
+  - id: false-positive/report-generator
+    kind: false-positive
+    quote: {source: rule, text: "Web applications that shell out by design, such as a report or PDF generator that runs a command line tool"}
+    expect: match
+    events:
+      - {_note: "the app wraps its converter in cmd.exe", Image: 'C:\Windows\System32\cmd.exe', CommandLine: 'cmd /c convert-report.exe in.html out.pdf'}
+  - id: false-positive/admin-page
+    kind: false-positive
+    quote: {source: rule, text: "An IIS-hosted admin page that runs scripts for operators"}
+    expect: match
+    events:
+      - {Image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe', CommandLine: 'powershell -File C:\ops\restart-queue.ps1'}
+  - id: false-positive/own-poc-test
+    kind: false-positive
+    quote: {source: rule, text: "Your own test of a public proof of concept against a lab server"}
+    expect: match
+    events:
+      - {Image: 'C:\Windows\System32\cmd.exe'}
+  - id: blind-spot/in-process-payload
+    kind: blind-spot
+    quote: {source: rule, text: "payloads that run inside w3wp.exe and start no process (reading machine keys, setting headers, loading an assembly) are not seen."}
+    expect: no-match
+    events:
+      - {_note: "the payload stays in the worker: the only new process is the compile", Image: 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\vbc.exe'}
+  - id: blind-spot/writeup-in-process-payload
+    kind: blind-spot
+    quote: {source: writeup, text: "A payload that stays inside w3wp.exe starts no process, so rule 2 misses it"}
+    expect: no-match
+    events:
+      - {_note: "the only new process is the compile the exploit request causes", Image: 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\vbc.exe'}
+  - id: blind-spot/renamed-tool
+    kind: blind-spot
+    quote: {source: rule, text: "The child is matched on its image name, so a renamed copy of a listed tool is missed"}
+    expect: no-match
+    events:
+      - {_note: "a copy of cmd.exe under another name", Image: 'C:\Windows\Temp\update.exe', OriginalFileName: Cmd.Exe}
+  - id: blind-spot/unlisted-tool
+    kind: blind-spot
+    quote: {source: rule, text: "and so is a tool that is not listed."}
+    expect: no-match
+    events:
+      - {_note: "Huntress names nm-helper.exe as the XMRig binary; started straight from the worker here", Image: 'C:\Windows\Temp\nm-helper.exe'}
+  - id: blind-spot/grandchild
+    kind: blind-spot
+    quote: {source: rule, text: "Commands started by a child of the shell (findstr under cmd.exe) match through their parent shell only."}
+    expect: no-match
+    events:
+      - {_note: "findstr's own event; its parent is cmd.exe, whose own event is the match", ParentImage: 'C:\Windows\System32\cmd.exe', Image: 'C:\Windows\System32\findstr.exe'}
+  - id: near-miss/shell-from-explorer
+    kind: near-miss
+    rationale: "A person opening a shell on the server; the parent is not the IIS worker"
+    expect: no-match
+    events:
+      - {ParentImage: 'C:\Windows\explorer.exe', Image: 'C:\Windows\System32\cmd.exe'}
+  - id: near-miss/iis-manager
+    kind: near-miss
+    rationale: "IIS Manager (InetMgr.exe) is not the worker process"
+    expect: no-match
+    events:
+      - {ParentImage: 'C:\Windows\System32\inetsrv\InetMgr.exe', Image: 'C:\Windows\System32\cmd.exe'}
