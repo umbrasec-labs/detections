@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: queries/kql/oauth2-permission-grant-post.kql
 rule_id: null
-rule_sha256: c3f32227a4f280dc9e4974defd54b4b5e48b07d2631762baa0a44a71dfba48f3
+rule_sha256: 1ad55df5f0574acc672ddf2ed463df2c9d4651b527640ffdde45dfc82092c35c
 engine: kusto
 writeup: research/detecting-oauth-consent-phishing.html
-reviewed: 2026-10-23
+reviewed: 2026-12-22
 # Not executed: there is no Kusto engine in CI yet. The harness still checks the
 # schema, the quotes, _synthetic, and that every event key is a query identifier.
 event_defaults:
@@ -35,3 +35,11 @@ claims:
     table: MicrosoftGraphActivityLogs
     events:
       - {RequestMethod: POST, RequestUri: "https://graph.microsoft.com/v1.0/oauth2PermissionGrants", ResponseStatusCode: 403}
+  - id: blind-spot/scopes-added-to-existing-grant
+    kind: blind-spot
+    quote: {source: rule, text: "A PATCH that adds scopes to an existing grant, which Graph answers with 204, returns nothing."}
+    expect: no-match
+    table: MicrosoftGraphActivityLogs
+    telemetry: {shape: documented, source: "https://learn.microsoft.com/en-us/graph/api/oauth2permissiongrant-update?view=graph-rest-1.0"}
+    events:
+      - {_note: "the grant id is a placeholder", RequestMethod: PATCH, RequestUri: "https://graph.microsoft.com/v1.0/oauth2PermissionGrants/example-grant-id", ResponseStatusCode: 204}

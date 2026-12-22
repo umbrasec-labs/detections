@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: rules/windows/litellm-stealer-files-windows.yml
 rule_id: 1cc5748a-ebcf-4958-b479-d231563e20e1
-rule_sha256: f43e56bade5791d1eda8fc0f3d870918fd7597a3f96b45d9bddef84ea15e318f
+rule_sha256: 5947d996221643ec9d93eb06bdaf5c81cdcafe10fcd90cc990efd31890ba603b
 engine: sigma
 writeup: null
-reviewed: 2026-10-23
+reviewed: 2026-12-22
 event_defaults:
   _synthetic: true
 fp_dispositions: []
@@ -60,3 +60,10 @@ claims:
     expect: no-match
     events:
       - {TargetFilename: 'C:\Python312\Lib\site-packages\cookiecutter\__init__.py'}
+  - id: blind-spot/other-folder
+    kind: blind-spot
+    quote: {source: rule, text: "A copy unpacked anywhere else, for example with pip's --target option, does not match on them."}
+    expect: no-match
+    events:
+      - {_note: "the hook unpacked into a project's own library folder", TargetFilename: 'C:\Users\alice\app\vendor\cook.pth'}
+      - {_note: "the module beside it", TargetFilename: 'C:\Users\alice\app\vendor\cook.py'}
