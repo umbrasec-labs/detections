@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: rules/windows/cloudflared-tunnel-service-install.yml
 rule_id: bf3f2f8a-f904-4978-9ff1-6dc3c79a2afb
-rule_sha256: 5c03f8694d1df2f7faae9b6fba88a864437f4d10ec421df56db261db9739f6c1
+rule_sha256: bef75f51841313c2568bd2a50639f544a8f0ab23e059b3474e1b3ea29f6540e0
 engine: sigma
 writeup: research/n-able-ncentral-msp-supply-chain.html
-reviewed: 2026-10-23
+reviewed: 2026-12-22
 event_defaults:
   _synthetic: true
   EventID: 7045
@@ -46,3 +46,15 @@ claims:
     expect: no-match
     events:
       - {EventID: 4697, ServiceName: Cloudflared, ImagePath: 'C:\ProgramData\helper\cloudflared.exe'}
+  - id: blind-spot/no-service-created
+    kind: blind-spot
+    quote: {source: rule, text: "A tunnel started as a plain process or a scheduled task creates no service"}
+    expect: no-match
+    events:
+      - {_note: "a plain run shows up only as a process start, never as a 7045", EventID: 4688, NewProcessName: 'C:\Users\user1\Downloads\cloudflared.exe'}
+  - id: blind-spot/renamed-service-and-path
+    kind: blind-spot
+    quote: {source: rule, text: "a service with cloudflared in neither its name nor its path does not match"}
+    expect: no-match
+    events:
+      - {_note: "an innocuous service name and a renamed binary", ServiceName: WinUpdateHelper, ImagePath: 'C:\ProgramData\helper\helper.exe'}

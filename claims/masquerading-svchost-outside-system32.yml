@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: rules/windows/masquerading-svchost-outside-system32.yml
 rule_id: 1991446b-a433-4c51-97c8-ab493c79afcd
-rule_sha256: e6f2909c7e4ab043bb0cc03cebe581655d591c46e677a61e02461533cc2b4406
+rule_sha256: b3159347c8828c9f3015b217ce1725091c5af2e9e24fd75f2a23762db7256890
 engine: sigma
 writeup: research/n-able-ncentral-msp-supply-chain.html
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 event_defaults:
   _synthetic: true
 fp_dispositions: []
@@ -61,3 +61,15 @@ claims:
     upstream: pending
     events:
       - {_note: "genuine System32 svchost.exe as an NT device path", Image: '\Device\HarddiskVolume3\Windows\System32\svchost.exe'}
+  - id: blind-spot/lookalike-name
+    kind: blind-spot
+    quote: {source: rule, text: "A lookalike name such as svch0st.exe does not match"}
+    expect: no-match
+    events:
+      - {_note: "a zero in place of the letter o", Image: 'C:\Users\bob\Documents\svch0st.exe'}
+  - id: blind-spot/service-dll
+    kind: blind-spot
+    quote: {source: rule, text: "malicious code that a genuine svchost.exe loads as a service DLL"}
+    expect: no-match
+    events:
+      - {_note: "the process is the genuine binary; the DLL it loads is not part of a process start", Image: 'C:\Windows\System32\svchost.exe'}

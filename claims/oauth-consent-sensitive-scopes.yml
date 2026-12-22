@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: queries/kql/oauth-consent-sensitive-scopes.kql
 rule_id: null
-rule_sha256: 1df3fb70007245796a0e297dc56b1a62f020251af7bf163a4a8093294b428816
+rule_sha256: 21263e9d72b4356bc4b75db2e47e98f47ccbd307a280779bd2982bf55183df26
 engine: kusto
 writeup: research/detecting-oauth-consent-phishing.html
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 # Not executed: there is no Kusto engine in CI yet. Dynamic columns are given as
 # JSON strings, the way a CSV or JSON ingest would carry them. Entra writes each
 # modifiedProperties newValue JSON-quoted (IsAdminConsent arrives as "\"True\"").
@@ -37,3 +37,10 @@ claims:
     table: AuditLogs
     events:
       - {TargetResources: '[{"modifiedProperties": [{"displayName": "ConsentAction.Permissions", "newValue": "\"Scope: User.Read\""}, {"displayName": "ConsentContext.IsAdminConsent", "newValue": "\"False\""}, {"displayName": "TargetId.ServicePrincipalNames", "newValue": "\"Example Sign-in\""}]}]'}
+  - id: blind-spot/unlisted-scope
+    kind: blind-spot
+    quote: {source: rule, text: "such as Files.Read.All or Contacts.Read, returns nothing"}
+    expect: no-match
+    table: AuditLogs
+    events:
+      - {_note: "consent to a sensitive scope that is not in the list", TargetResources: '[{"modifiedProperties": [{"displayName": "ConsentAction.Permissions", "newValue": "\"Scope: Files.Read.All, Contacts.Read\""}, {"displayName": "ConsentContext.IsAdminConsent", "newValue": "\"False\""}, {"displayName": "TargetId.ServicePrincipalNames", "newValue": "\"Example File Viewer\""}]}]'}

@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: rules/windows/kerberoasting-rc4-service-ticket.yml
 rule_id: 8f1e2c33-6a4b-4d9e-9a1f-2b7c0d5e4a10
-rule_sha256: 9cd315b47f4d1969ad4ac3b6f328213d774f66b1f6d24a413f6d63cfd52c6f09
+rule_sha256: 844c7068584afeeed09eeab7af0915898b5532cd5154e4a299b6fa35369edb5b
 engine: sigma
 writeup: research/detecting-kerberoasting.html
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 event_defaults:
   # A successfully issued RC4 service ticket with the flags roasting tools commonly produce.
   _synthetic: true
@@ -71,3 +71,10 @@ claims:
     events:
       - {_note: "an RC4 ticket with different option flags", ServiceName: svc-sql, TicketOptions: "0x40800000"}
       - {_note: "a sensor that does not log TicketOptions at all", ServiceName: svc-sql, TicketOptions: null}
+  - id: blind-spot/aes-tickets
+    kind: blind-spot
+    quote: {source: rule, text: "An attacker who asks for AES tickets (0x11 or 0x12) and cracks a weak password from those does not match."}
+    expect: no-match
+    events:
+      - {_note: "a roast that asks for AES-256", ServiceName: svc-sql, TicketEncryptionType: "0x12"}
+      - {_note: "a roast that asks for AES-128", ServiceName: svc-sql, TicketEncryptionType: "0x11"}

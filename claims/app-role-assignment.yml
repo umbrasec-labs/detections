@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: queries/kql/app-role-assignment.kql
 rule_id: null
-rule_sha256: 2509413b1e557933a27ef4ef2bfad56bc36db539d502cbc6ba91ec6dc6cbc487
+rule_sha256: 3ea730b06df4ac74ea674a1597e51e709d96d931fca098e9bf751654b463e32a
 engine: kusto
 writeup: research/detecting-oauth-consent-phishing.html
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 # Not executed: there is no Kusto engine in CI yet. Dynamic columns are given as
 # JSON strings, the way a CSV or JSON ingest would carry them.
 event_defaults:
@@ -35,3 +35,10 @@ claims:
     table: AuditLogs
     events:
       - {OperationName: Add app role assignment to service principal, Result: failure}
+  - id: blind-spot/role-given-to-group
+    kind: blind-spot
+    quote: {source: rule, text: "An app role given to a group is logged as \"Add app role assignment to group\" and returns nothing."}
+    expect: no-match
+    table: AuditLogs
+    events:
+      - {_note: "the activity name is in Microsoft's audit reference; the rest of the row is assumed", OperationName: Add app role assignment to group}

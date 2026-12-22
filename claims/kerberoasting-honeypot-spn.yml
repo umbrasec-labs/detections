@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: rules/windows/kerberoasting-honeypot-spn.yml
 rule_id: 3e1f6d99-4a77-4123-dd5c-8f0a1b2c3d44
-rule_sha256: a87fc07d2434f22a3fe0c46fc22aa425b2798a79e796938cd28251efa426bff3
+rule_sha256: a6d160e804bc9204d8f6e5f958e5c0713b7408916bca4559a093daa79b966331
 engine: sigma
 writeup: research/detecting-kerberoasting.html
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 event_defaults:
   _synthetic: true
   EventID: 4769
@@ -42,3 +42,9 @@ claims:
     events:
       - {ServiceName: svc-sql}
       - {_note: "a longer name that starts with the decoy name", ServiceName: svc-honeypot-sql2}
+  - id: blind-spot/decoy-not-touched
+    kind: blind-spot
+    quote: {source: rule, text: "an attacker who asks for tickets to other accounts and never touches the decoy does not match"}
+    expect: no-match
+    events:
+      - {_note: "one ticket for a real service account", ServiceName: svc-sql}

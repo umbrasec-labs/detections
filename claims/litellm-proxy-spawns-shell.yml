@@ -1,10 +1,10 @@
 schema: umbrasec.claims/v1
 rule: rules/linux/litellm-proxy-spawns-shell.yml
 rule_id: 7b3a1f02-9c5d-4e88-a1b6-2f4c7d9e0a13
-rule_sha256: dd309f1bae4fa4cb06cefa478ef5df3da55ad50d5a9e9f9bad831d57aab14f7d
+rule_sha256: 996340a2dad04e3e8fea8ed02bcf9a5a6a70b0b81f56470c49d422a3548a3b57
 engine: sigma
 writeup: research/detecting-litellm-command-injection.html
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 event_defaults:
   _synthetic: true
 fp_dispositions:
@@ -84,3 +84,11 @@ claims:
     expect: no-match
     events:
       - {_note: "an entrypoint shell starting the proxy", ParentImage: /bin/sh, Image: /usr/bin/python3}
+  - id: blind-spot/unlisted-child
+    kind: blind-spot
+    quote: {source: rule, text: "A command that starts another program, such as perl, a second python or a renamed copy of a listed tool, does not."}
+    expect: no-match
+    events:
+      - {_note: "perl is not in the child list", ParentImage: /usr/bin/python3, Image: /usr/bin/perl}
+      - {_note: "a second python", ParentImage: /usr/bin/python3, Image: /usr/bin/python3}
+      - {_note: "a listed tool under another name", ParentImage: /usr/bin/python3, Image: /tmp/helper}

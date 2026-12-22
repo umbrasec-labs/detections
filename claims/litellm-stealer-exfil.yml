@@ -4,7 +4,7 @@ rule_id: 6f6f10d8-c46a-46dc-89ad-c5b9a800ee72
 rule_sha256: 2925f112ddbb8c6d48bc849bfcf7f2344f882df4c24ba658941b7e06410c8924
 engine: sigma
 writeup: null
-reviewed: 2026-10-25
+reviewed: 2026-12-22
 event_defaults:
   _synthetic: true
 fp_dispositions:
@@ -103,3 +103,9 @@ claims:
       - {c-uri: "http://litellm.development.example/x"}
       - {c-uri: "http://notlitellm.dev/healthcheck"}
       - {c-uri: "http://litellm.dev.evil.example"}
+  - id: blind-spot/second-stage-domain
+    kind: blind-spot
+    quote: {source: rule, text: "the drop was never populated beyond test values, so it is not matched here"}
+    expect: no-match
+    events:
+      - {_note: "a second-stage fetch from a placeholder domain", cs-host: example.com, c-uri: "http://example.com/codepy"}
